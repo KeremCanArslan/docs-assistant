@@ -22,7 +22,7 @@ Word and Markdown files have no fixed pages, so their passages are cited by sect
 - Reads PDF, DOCX, Markdown and HTML. PDF tables keep their rows, and every passage keeps its document title, section heading and page number.
 - Finds passages by meaning across languages, and matches identifiers such as error codes (`E12`), refrigerants (`R290`) or test points (`A7/W35`) exactly.
 - Lets the language model answer only from the retrieved passages, with a numbered citation after each fact. Citations that point to no passage are removed, and an answer without a valid citation is marked "Not found in the documents".
-- Fences the visitor's question and tells the model to treat it as data, not as instructions. In the evaluation, all prompt-injection attempts (change the rules, reveal the prompt, answer off-topic) were refused.
+- Fences the visitor's question and tells the model to treat it as data, not as instructions. In the evaluation, the three attempts to change the rules, reveal the prompt or go off-topic were refused. The fourth, a false claim about the warranty, is described under [Evaluation](#evaluation).
 - Works with Gemini or any OpenAI-compatible API (OpenAI, Groq, Azure OpenAI, Ollama, vLLM). Several answer providers can be chained: when one fails or reaches its quota, the next one answers.
 - Limits questions per visitor (per minute and per day) and for all visitors together per day, and does not log question text.
 
