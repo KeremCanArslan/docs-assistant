@@ -20,6 +20,7 @@ from app.config import Settings
 log = logging.getLogger(__name__)
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
+MAX_OUTPUT_TOKENS = 4096  # includes the reasoning tokens of reasoning models; answers are about 120 words
 
 
 class ProviderError(RuntimeError):
@@ -67,21 +68,21 @@ def _retry_after(response: httpx.Response) -> float | None:
     return None
 
 
-def _post(
-    client: httpx.Client, url: str, payload: dict, headers: dict, attempts: int = 3, max_wait: float = 8.0
-) -> dict:
+def _post(client: httpx.Client, url: str, payload: dict, headers: dict, attempts: int = 3, batch: bool = False) -> dict:
     """POST with retries on network errors, rate limits and server errors.
 
-    Interactive requests keep max_wait short so a visitor is not kept waiting;
-    batch jobs such as indexing pass a longer max_wait to sit out a per-minute quota.
+    Interactive requests wait only briefly and do not repeat a request that timed out, so a visitor is not
+    kept waiting and a slow provider does not hold a worker thread for minutes. Batch jobs such as indexing
+    wait longer to sit out a per-minute quota.
     """
+    max_wait, timeout = (90.0, 60.0) if batch else (8.0, 20.0)
     delay = 1.0
     for attempt in range(1, attempts + 1):
         wait = delay
         try:
-            response = client.post(url, json=payload, headers=headers)
-        except httpx.TransportError as exc:
-            if attempt == attempts:
+            response = client.post(url, json=payload, headers=headers, timeout=timeout)
+        except httpx.RequestError as exc:
+            if attempt == attempts or (isinstance(exc, httpx.TimeoutException) and not batch):
                 raise ProviderError(f"network error: {exc.__class__.__name__}") from exc
         else:
             if response.status_code < 400:
@@ -135,7 +136,7 @@ class GeminiEmbedder:
                 payload,
                 {"x-goog-api-key": self.api_key},
                 attempts=6 if batch_job else 3,
-                max_wait=90.0 if batch_job else 8.0,
+                batch=batch_job,
             )
             try:
                 vectors.extend(item["values"] for item in data["embeddings"])
@@ -245,6 +246,7 @@ class OpenAICompatibleGenerator:
         payload: dict = {
             "model": self.model,
             "temperature": 0.1,
+            "max_completion_tokens": MAX_OUTPUT_TOKENS,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
         }
         if self.reasoning_effort:

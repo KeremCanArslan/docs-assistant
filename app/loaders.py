@@ -150,7 +150,9 @@ class _TextExtractor(HTMLParser):
         self._skip = 0
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
-        if tag in self.SKIP:
+        if tag == "body":
+            self._skip = 0  # </head> is optional in HTML
+        elif tag in self.SKIP:
             self._skip += 1
         elif tag in self.BLOCK:
             self.parts.append("\n")
@@ -170,11 +172,13 @@ class _TextExtractor(HTMLParser):
 
 def _load_html(path: Path) -> list[Section]:
     raw = path.read_text(encoding="utf-8", errors="replace")
-    title_match = re.search(r"<title>(.*?)</title>", raw, re.I | re.S)
+    # Two separate searches: one pattern for both tags takes quadratic time when <title> is never closed.
+    opening = re.search(r"<title>", raw, re.I)
+    closing = re.compile(r"</title>", re.I).search(raw, opening.end()) if opening else None
     parser = _TextExtractor()
     parser.feed(raw)
     text = _clean("".join(parser.parts))
-    title = _clean(title_match.group(1)) if title_match else path.stem
+    title = _clean(raw[opening.end() : closing.start()]) if opening and closing else path.stem
     return [Section(path.name, title, text)] if text else []
 
 

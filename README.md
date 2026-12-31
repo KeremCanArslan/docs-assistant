@@ -24,7 +24,8 @@ Word and Markdown files have no fixed pages, so their passages are cited by sect
 - Lets the language model answer only from the retrieved passages, with a numbered citation after each fact. Citations that point to no passage are removed, and an answer without a valid citation is marked "Not found in the documents".
 - Fences the visitor's question and tells the model to treat it as data, not as instructions. In the evaluation, the three attempts to change the rules, reveal the prompt or go off-topic were refused. The fourth, a false claim about the warranty, is described under [Evaluation](#evaluation).
 - Works with Gemini or any OpenAI-compatible API (OpenAI, Groq, Azure OpenAI, Ollama, vLLM). Several answer providers can be chained: when one fails or reaches its quota, the next one answers.
-- Limits questions per visitor (per minute and per day) and for all visitors together per day, and does not log question text.
+- Limits questions per visitor (per minute and per day; an IPv6 /64 network counts as one visitor) and for all visitors together per day, and does not log question text.
+- Publishes only the documents that are in the index; other files in `documents/` are neither listed nor served.
 
 ## How it works
 
@@ -87,7 +88,7 @@ cp .env.example .env          # fill in the keys
 set -a && source .env && set +a
 
 python -m app.ingest          # only after changing documents; the index for the demo documents is included
-uvicorn app.main:app --reload # http://localhost:8000
+uvicorn app.main:app --reload --no-proxy-headers # http://localhost:8000
 ```
 
 Ask from the command line:
@@ -124,7 +125,7 @@ All settings are environment variables; see `.env.example`.
 | `DAILY_LIMIT` | `300` | Questions for all visitors together per day (days in Europe/Berlin time) |
 | `MAX_QUESTION_CHARS` | `500` | Longer questions are rejected |
 | `ALLOWED_ORIGINS` | | Comma-separated origins allowed to call the API from a browser |
-| `CLIENT_IP_HEADER` | | Behind a proxy, the header with the visitor's address, for example `cf-connecting-ip`; for `x-forwarded-for` the last entry is used, because earlier entries can be forged |
+| `CLIENT_IP_HEADER` | | Behind a proxy, the header with the visitor's address, for example `cf-connecting-ip`; for `x-forwarded-for` the last entry is used, because earlier entries can be forged. Start uvicorn with `--no-proxy-headers` (the Dockerfile does): otherwise it takes the address from `X-Forwarded-For` by itself when the connection comes from 127.0.0.1 |
 
 The index stores the name of the embedding model it was built with, and the server refuses to start with a different one, so switching providers means running `python -m app.ingest` again.
 
@@ -136,7 +137,7 @@ The index stores the name of the embedding model it was built with, and the serv
 | `GET /api/documents` | The indexed documents with title, page count and download URL |
 | `GET /healthz` | Number of documents and chunks |
 
-Errors return `{"error": "..."}` with status 422 (empty, too long or malformed question), 413 (request body over 16 KB), 429 (rate limit) or 503 (no language model available).
+Errors return `{"error": "..."}` with status 422 (empty, too long or malformed question), 413 (request body over 16 KB), 429 (rate limit), 500 (unexpected error) or 503 (no language model available, or 16 questions are already being answered).
 
 ## Deployment
 
@@ -158,7 +159,8 @@ web/        the question page (plain HTML, CSS and JavaScript)
 
 ## Limits
 
-- The rate limiter keeps its counters in memory, which fits one instance. Several instances would need a shared store such as Redis.
+- The rate limiter keeps its counters in memory, which fits one instance. Several instances would need a shared store such as Redis, so the server refuses to start with `WEB_CONCURRENCY` above 1.
+- A restart also clears the counters, and free hosting restarts often. Set a spending or request limit at the model provider as well; that is the limit that always holds.
 - The index is rebuilt as a whole. For thousands of documents, an incremental index and a vector database would replace the NumPy matrix.
 - Visitors cannot upload their own documents in this demo.
 - The company, people, prices and documents are fictional.
