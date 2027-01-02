@@ -5,7 +5,7 @@ finds a German page). BM25 keyword search is added only for identifier-like term
 in the question (E03, R290, C20, A7/W35), where an exact match matters more than
 meaning. On the evaluation set, full-text BM25 fused with equal weight pulled
 same-language but irrelevant chunks above the right cross-language chunk
-(recall@5 93 % instead of 100 %), so it is restricted to identifiers.
+(recall@5 90 % instead of 100 %), so it is restricted to identifiers.
 """
 
 from __future__ import annotations

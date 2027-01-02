@@ -277,7 +277,8 @@ def create_app(services_factory=default_services) -> FastAPI:
             raise HTTPException(429, "The daily question limit of this demo is reached. Please try again tomorrow.")
         try:
             result = answer_question(question, s.index, s.embedder, s.generator, top_k=s.settings.top_k)
-        except ProviderError:
+        except ProviderError as exc:
+            log.warning("provider error: %s", " ".join(str(exc).split()))
             raise HTTPException(503, UNAVAILABLE) from None
         return AskResponse(
             answer=result.text,

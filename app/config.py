@@ -23,12 +23,13 @@ def _list(name: str, default: str) -> tuple[str, ...]:
 class Settings:
     documents_dir: Path = ROOT / "documents"
     index_dir: Path = ROOT / "data" / "index"
+    model_dir: Path = ROOT / "models" / "multilingual-e5-small"
     web_dir: Path = ROOT / "web"
 
-    # Providers: "gemini", or "openai" for any OpenAI-compatible endpoint (OpenAI, Groq, Azure OpenAI, Ollama, vLLM).
-    embedding_provider: str = "gemini"
+    # Providers: "local", "gemini", or "openai" for any OpenAI-compatible API (OpenAI, Groq, Ollama, vLLM).
+    embedding_provider: str = "local"
     # Answer providers in order of preference; the next one is used when one fails or hits its quota.
-    generators: tuple[str, ...] = ("gemini",)
+    generators: tuple[str, ...] = ("openai",)
     gemini_api_key: str = ""
     gemini_models: tuple[str, ...] = ("gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.7-flash")
     gemini_embedding_model: str = "gemini-embedding-001"
@@ -53,6 +54,7 @@ class Settings:
         return cls(
             documents_dir=Path(os.environ.get("DOCUMENTS_DIR", base.documents_dir)),
             index_dir=Path(os.environ.get("INDEX_DIR", base.index_dir)),
+            model_dir=Path(os.environ.get("MODEL_DIR") or base.model_dir),
             web_dir=Path(os.environ.get("WEB_DIR", base.web_dir)),
             embedding_provider=os.environ.get("EMBEDDING_PROVIDER", base.embedding_provider).strip().lower(),
             generators=tuple(g.lower() for g in _list("GENERATORS", ",".join(base.generators))),

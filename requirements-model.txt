@@ -1,0 +1,5 @@
+onnx==1.24.0
+# Indirect dependencies, all pinned so that every build installs the audited versions
+ml-dtypes==0.7.0
+numpy==2.5.5
+protobuf==7.37.1

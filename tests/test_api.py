@@ -82,6 +82,16 @@ def test_provider_failure_returns_503(client_factory):
     assert response.status_code == 503
 
 
+def test_provider_failure_logs_warning_without_question_text(client_factory, caplog):
+    secret_question = "my private address is Example Street 5"
+    with caplog.at_level(logging.DEBUG), client_factory(ProviderError("HTTP 503")) as client:
+        response = client.post("/api/ask", json={"question": secret_question})
+    assert response.status_code == 503
+    warnings = [r.getMessage() for r in caplog.records if r.name == "app" and r.levelno == logging.WARNING]
+    assert any("HTTP 503" in message for message in warnings)
+    assert secret_question not in caplog.text
+
+
 def test_question_text_is_not_logged(client_factory, caplog):
     secret_question = "my private address is Example Street 5"
     with caplog.at_level(logging.DEBUG), client_factory("NOT_FOUND\nNo.") as client:

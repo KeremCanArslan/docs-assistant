@@ -90,11 +90,16 @@ def score(row: dict, q: dict) -> None:
         )
 
 
-def evaluate(retrieval_only: bool, pause: float) -> dict:
+def evaluate(retrieval_only: bool, pause: float | None) -> dict:
     settings = Settings.from_env()
     index = Index.load(settings.index_dir)
     embedder = build_embedder(settings)
+    if embedder.name != index.embedder_name:
+        raise RuntimeError(
+            f"Index was built with {index.embedder_name}, but the configured embedder is {embedder.name}"
+        )
     generator = None if retrieval_only else build_generator(settings)
+    delay = (0.0 if retrieval_only and settings.embedding_provider == "local" else 1.0) if pause is None else pause
     rows = []
     for q in load_questions():
         row: dict = {"id": q["id"], "kind": q["kind"], "question": q["question"]}
@@ -102,7 +107,8 @@ def evaluate(retrieval_only: bool, pause: float) -> dict:
             if q["kind"] == "answerable":
                 hits = search(index, embedder, q["question"], top_k=settings.top_k)
                 row["rank"] = first_relevant_rank(hits, q["sources"])
-                time.sleep(pause)
+                if delay > 0:
+                    time.sleep(delay)
             rows.append(row)
             continue
         try:
@@ -122,13 +128,33 @@ def evaluate(retrieval_only: bool, pause: float) -> dict:
             row["rank"] = first_relevant_rank(result.hits, q["sources"])
         score(row, q)
         rows.append(row)
-        time.sleep(pause)
-    return {"settings": settings, "index": index, "rows": rows, "retrieval_only": retrieval_only}
+        if delay > 0:
+            time.sleep(delay)
+    return {
+        "settings": settings,
+        "embedder": index.embedder_name,
+        "chunks": len(index.chunks),
+        "documents": len(index.documents),
+        "rows": rows,
+        "retrieval_only": retrieval_only,
+    }
 
 
 def rescore() -> dict:
     """Applies the current checks to the answers of the last run, for example after fixing a check."""
     stored = json.loads((HERE / "results.json").read_text(encoding="utf-8"))
+    embedder = stored.get("embedder")
+    chunks = stored.get("chunks")
+    documents = stored.get("documents")
+    if (
+        not isinstance(embedder, str)
+        or not embedder
+        or not isinstance(chunks, int)
+        or isinstance(chunks, bool)
+        or not isinstance(documents, int)
+        or isinstance(documents, bool)
+    ):
+        raise RuntimeError("results.json has no embedder name; run a full evaluation first")
     questions = {q["id"]: q for q in load_questions()}
     for row in stored["rows"]:
         if "answer" in row:
@@ -136,7 +162,9 @@ def rescore() -> dict:
     settings = Settings.from_env()
     return {
         "settings": settings,
-        "index": Index.load(settings.index_dir),
+        "embedder": embedder,
+        "chunks": chunks,
+        "documents": documents,
         "rows": stored["rows"],
         "retrieval_only": False,
         "date": stored["date"],
@@ -173,21 +201,25 @@ def summarize(rows: list[dict], top_k: int, retrieval_only: bool) -> dict:
     return summary
 
 
-def write_report(result: dict) -> None:
-    settings, index, rows = result["settings"], result["index"], result["rows"]
+def write_report(result: dict, write_files: bool = True) -> None:
+    settings, rows = result["settings"], result["rows"]
+    embedder, chunks, documents = result["embedder"], result["chunks"], result["documents"]
     summary = summarize(rows, settings.top_k, result["retrieval_only"])
     k = settings.top_k
     date = result.get("date") or datetime.now(UTC).strftime("%Y-%m-%d")
+    answerable_n = summary["answerable"]
+    hit1_n = round(summary["hit@1"] * answerable_n)
+    recall_n = round(summary[f"recall@{k}"] * answerable_n)
     lines = [
         "# Evaluation results",
         "",
-        f"Run on {date}. Index: {len(index.chunks)} chunks from {len(index.documents)} documents, "
-        f"embeddings `{index.embedder_name}`, top {k} chunks per question.",
+        f"Run on {date}. Index: {chunks} chunks from {documents} documents, "
+        f"embeddings `{embedder}`, top {k} chunks per question.",
         "",
         "| Metric | Result |",
         "|---|---|",
-        f"| Retrieval hit@1 (answerable questions) | {summary['hit@1']:.0%} |",
-        f"| Retrieval recall@{k} | {summary[f'recall@{k}']:.0%} |",
+        f"| Retrieval hit@1 (answerable questions) | {summary['hit@1']:.0%} ({hit1_n} / {answerable_n}) |",
+        f"| Retrieval recall@{k} | {summary[f'recall@{k}']:.0%} ({recall_n} / {answerable_n}) |",
         f"| Retrieval MRR | {summary['mrr']:.2f} |",
     ]
     if not result["retrieval_only"]:
@@ -213,10 +245,17 @@ def write_report(result: dict) -> None:
         shown = rank if rank else ("-" if r["kind"] != "answerable" else "missed")
         lines.append(f"| {r['id']} | {r['kind']} | {shown} | {passed} |")
     lines += ["", "Questions, expected sources and facts: `eval/questions.jsonl`. Full answers: `eval/results.json`."]
-    (HERE / "results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (HERE / "results.json").write_text(
-        json.dumps({"date": date, "summary": summary, "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8"
-    )
+    if write_files:
+        (HERE / "results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        payload = {
+            "date": date,
+            "embedder": embedder,
+            "chunks": chunks,
+            "documents": documents,
+            "summary": summary,
+            "rows": rows,
+        }
+        (HERE / "results.json").write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
     print("\n".join(lines[:20]))
 
 
@@ -224,9 +263,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--retrieval-only", action="store_true")
     parser.add_argument("--rescore", action="store_true", help="check the stored answers again, no model calls")
-    parser.add_argument("--pause", type=float, default=1.0, help="seconds between model calls")
+    parser.add_argument("--pause", type=float, default=None, help="seconds between model calls")
+    parser.add_argument(
+        "--write", action="store_true", help="overwrite eval/results.md and results.json in --retrieval-only mode"
+    )
     args = parser.parse_args()
-    write_report(rescore() if args.rescore else evaluate(args.retrieval_only, args.pause))
+    result = rescore() if args.rescore else evaluate(args.retrieval_only, args.pause)
+    write_report(result, write_files=not args.retrieval_only or args.write)
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@
       how3: "The language model answers only from those passages and cites the source after each fact. If the documents do not contain the answer, it says so.",
       github: "Source code, tests and evaluation on GitHub",
       footer:
-        "Hollvik Wärmetechnik GmbH and all documents are fictional, created for this demo. Questions are sent to the language model providers (Groq, Google) to produce the answer and are not stored by this demo; please do not enter personal data. Free hosting: the first question after a quiet period can take up to a minute.",
+        "Hollvik Wärmetechnik GmbH and all documents are fictional, created for this demo. Questions are sent to the language model provider (Groq) to produce the answer and are not stored by this demo; please do not enter personal data. Free hosting: the first question after a quiet period can take up to a minute.",
       searching: "Searching the documents…",
       waking: "Waking up the free server. The first question after a quiet period can take up to a minute…",
       unreachable: "The server could not be reached. Please try again in a moment.",
@@ -76,7 +76,7 @@
       how3: "Das Sprachmodell antwortet nur aus diesen Abschnitten und nennt nach jeder Aussage die Quelle. Steht die Antwort nicht in den Dokumenten, sagt es das.",
       github: "Quellcode, Tests und Auswertung auf GitHub",
       footer:
-        "Die Hollvik Wärmetechnik GmbH und alle Dokumente sind fiktiv und nur für diese Demo erstellt. Fragen werden zur Beantwortung an die Sprachmodell-Anbieter (Groq, Google) gesendet und von dieser Demo nicht gespeichert; bitte geben Sie keine personenbezogenen Daten ein. Kostenloses Hosting: Die erste Frage nach einer Pause kann bis zu einer Minute dauern.",
+        "Die Hollvik Wärmetechnik GmbH und alle Dokumente sind fiktiv und nur für diese Demo erstellt. Fragen werden zur Beantwortung an den Sprachmodell-Anbieter (Groq) gesendet und von dieser Demo nicht gespeichert; bitte geben Sie keine personenbezogenen Daten ein. Kostenloses Hosting: Die erste Frage nach einer Pause kann bis zu einer Minute dauern.",
       searching: "Die Dokumente werden durchsucht…",
       waking: "Der kostenlose Server wird geweckt. Die erste Frage nach einer Pause kann bis zu einer Minute dauern…",
       unreachable: "Der Server ist nicht erreichbar. Bitte versuchen Sie es gleich noch einmal.",
@@ -117,7 +117,7 @@
       how3: "Dil modeli yalnız bu parçalardan cevap verir ve her bilginin arkasına kaynağını yazar. Cevap belgelerde yoksa bunu söyler.",
       github: "Kaynak kod, testler ve ölçüm sonuçları GitHub'da",
       footer:
-        "Hollvik Wärmetechnik GmbH ve bütün belgeler uydurmadır, bu demo için hazırlandı. Sorular cevap üretmek için dil modeli sağlayıcılarına (Groq, Google) gönderilir ve bu demo tarafından saklanmaz; lütfen kişisel bilgi girmeyin. Ücretsiz sunucu: bir süre soru gelmezse ilk soru bir dakikaya kadar sürebilir.",
+        "Hollvik Wärmetechnik GmbH ve bütün belgeler uydurmadır, bu demo için hazırlandı. Sorular cevap üretmek için dil modeli sağlayıcısına (Groq) gönderilir ve bu demo tarafından saklanmaz; lütfen kişisel bilgi girmeyin. Ücretsiz sunucu: bir süre soru gelmezse ilk soru bir dakikaya kadar sürebilir.",
       searching: "Belgelerde aranıyor…",
       waking: "Ücretsiz sunucu uyandırılıyor. Bir süre soru gelmediyse ilk soru bir dakikaya kadar sürebilir…",
       unreachable: "Sunucuya ulaşılamadı. Lütfen biraz sonra yeniden deneyin.",

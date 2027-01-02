@@ -1,15 +1,18 @@
 """Embedding and text-generation clients.
 
-Two providers are implemented: Google Gemini and any OpenAI-compatible API
-(OpenAI, Azure OpenAI, Ollama, vLLM, LM Studio ...). The rest of the app only
-uses the Embedder and Generator protocols, so adding a provider means adding
-one class here.
+Embeddings run locally with an ONNX model by default, or remotely via Google Gemini
+or any OpenAI-compatible API (OpenAI, Groq, Azure OpenAI, Ollama, vLLM, LM Studio ...).
+The rest of the app only uses the Embedder and Generator protocols, so adding a
+provider means adding one class here.
 """
 
 from __future__ import annotations
 
 import logging
+import os
+import threading
 import time
+from pathlib import Path
 from typing import Protocol
 
 import httpx
@@ -101,6 +104,105 @@ def _post(client: httpx.Client, url: str, payload: dict, headers: dict, attempts
         time.sleep(wait)
         delay *= 2
     raise ProviderError("no response")
+
+
+class LocalEmbedder:
+    """In-process ONNX embedder for intfloat/multilingual-e5-small (384 dimensions)."""
+
+    name = "local/multilingual-e5-small/384"
+    DIM = 384
+    BATCH = 4
+    MAX_TOKENS = 512
+    BOS_ID = 0
+    PAD_ID = 1
+    EOS_ID = 2
+    UNK_ID = 3
+
+    def __init__(self, model_dir: Path, session=None, tokenizer=None) -> None:
+        self.model_dir = Path(model_dir)
+        self._lock = threading.Lock()
+        sp_path = self.model_dir / "sentencepiece.bpe.model"
+        model_path = self.model_dir / "model.onnx"
+        data_path = self.model_dir / "model.onnx.data"
+        missing = (tokenizer is None and not sp_path.is_file()) or (
+            session is None and (not model_path.is_file() or not data_path.is_file())
+        )
+        if missing:
+            raise ProviderError(f"Local embedding model not found in {self.model_dir}; run python tools/fetch_model.py")
+        if tokenizer is None:
+            try:
+                import sentencepiece as spm
+            except ImportError as exc:
+                raise ProviderError("sentencepiece is not installed") from exc
+            tokenizer = spm.SentencePieceProcessor()
+            try:
+                loaded = tokenizer.load(str(sp_path))
+            except RuntimeError as exc:
+                raise ProviderError(f"Could not load tokenizer from {sp_path}: {exc}") from exc
+            if not loaded:
+                raise ProviderError(f"Could not load tokenizer from {sp_path}")
+        if session is None:
+            # Official onnxruntime builds send telemetry by default unless disabled before import.
+            os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+            try:
+                import onnxruntime as ort
+            except ImportError as exc:
+                raise ProviderError("onnxruntime is not installed") from exc
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = 1
+            options.enable_cpu_mem_arena = False
+            options.enable_mem_pattern = False
+            options.add_session_config_entry("session.disable_prepacking", "1")
+            try:
+                session = ort.InferenceSession(
+                    str(model_path), sess_options=options, providers=["CPUExecutionProvider"]
+                )
+            except Exception as exc:
+                raise ProviderError(
+                    f"Could not load the model in {self.model_dir}; run python tools/fetch_model.py"
+                ) from exc
+        self._tokenizer = tokenizer
+        self._session = session
+        self._input_names = {item.name for item in session.get_inputs()}
+
+    def _encode_one(self, text: str) -> list[int]:
+        normalized = " ".join(text.split())
+        pieces = self._tokenizer.encode(normalized)
+        # Map SentencePiece IDs to XLM-RoBERTa IDs: 0 (unk) -> 3, everything else shifted by +1.
+        mapped = [self.UNK_ID if i == 0 else i + 1 for i in pieces[: self.MAX_TOKENS - 2]]
+        return [self.BOS_ID, *mapped, self.EOS_ID]
+
+    def _embed(self, texts: list[str]) -> np.ndarray:
+        if not texts:
+            return np.empty((0, self.DIM), dtype=np.float32)
+        sequences = [self._encode_one(text) for text in texts]
+        width = max(len(seq) for seq in sequences)
+        input_ids = np.full((len(sequences), width), self.PAD_ID, dtype=np.int64)
+        attention_mask = np.zeros((len(sequences), width), dtype=np.int64)
+        for row, seq in enumerate(sequences):
+            input_ids[row, : len(seq)] = seq
+            attention_mask[row, : len(seq)] = 1
+        feeds: dict[str, np.ndarray] = {"input_ids": input_ids, "attention_mask": attention_mask}
+        if "token_type_ids" in self._input_names:
+            feeds["token_type_ids"] = np.zeros_like(input_ids)
+        # InferenceSession.run is thread-safe, but serializing calls caps concurrent activation RAM on 512 MB hosts.
+        with self._lock:
+            hidden = np.asarray(self._session.run(None, feeds)[0], dtype=np.float32)
+        mask = attention_mask[..., None].astype(np.float32)
+        pooled = (hidden * mask).sum(axis=1) / np.maximum(mask.sum(axis=1), 1.0)
+        return normalize(pooled)
+
+    def embed_documents(self, texts: list[str]) -> np.ndarray:
+        if not texts:
+            return np.empty((0, self.DIM), dtype=np.float32)
+        parts = [
+            self._embed(["passage: " + text for text in texts[start : start + self.BATCH]])
+            for start in range(0, len(texts), self.BATCH)
+        ]
+        return np.vstack(parts)
+
+    def embed_query(self, text: str) -> np.ndarray:
+        return self._embed(["query: " + text])[0]
 
 
 class GeminiEmbedder:
@@ -287,6 +389,8 @@ def _require(value: str, name: str) -> str:
 
 
 def build_embedder(settings: Settings) -> Embedder:
+    if settings.embedding_provider == "local":
+        return LocalEmbedder(settings.model_dir)
     if settings.embedding_provider == "gemini":
         key = _require(settings.gemini_api_key, "GEMINI_API_KEY")
         return GeminiEmbedder(key, settings.gemini_embedding_model, settings.embedding_dim)

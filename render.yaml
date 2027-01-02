@@ -1,5 +1,5 @@
 # Render Blueprint: one free web service built from the Dockerfile in the repository root.
-# The two API keys are entered in the Render dashboard when the Blueprint is created; they are not stored here.
+# The API key is entered in the Render dashboard when the Blueprint is created; it is not stored here.
 services:
   - type: web
     name: docs-assistant
@@ -10,14 +10,12 @@ services:
     healthCheckPath: /healthz
     autoDeployTrigger: commit
     envVars:
-      - key: GEMINI_API_KEY
-        sync: false
       - key: OPENAI_API_KEY
         sync: false
       - key: EMBEDDING_PROVIDER
-        value: gemini
+        value: local
       - key: GENERATORS
-        value: openai,gemini
+        value: openai
       - key: OPENAI_BASE_URL
         value: https://api.groq.com/openai/v1
       - key: OPENAI_MODEL

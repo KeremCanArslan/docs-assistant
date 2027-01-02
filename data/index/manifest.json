@@ -1,6 +1,6 @@
 {
- "embedder": "gemini/gemini-embedding-001/768",
- "dimension": 768,
+ "embedder": "local/multilingual-e5-small/384",
+ "dimension": 384,
  "chunks": 54,
  "documents": {
   "customer-faq-en.md": "0f2e1d56245d6cad145c56cb60f7e3cb9b62501febdb2f5d052c4a4c1760bec7",
@@ -10,5 +10,5 @@
   "servicepreisliste-2026-de.pdf": "34d4b74763c2040829ad1ba40122a6a7d2e63bb49ecc3122e9129785cb3454a0",
   "warranty-terms-en.pdf": "77186665a686d5ff81700673415a8af49debc57b372d2becae42a81e6d3295e1"
  },
- "built_at": "2026-11-25T14:39:01+00:00"
+ "built_at": "2027-01-01T23:40:31+00:00"
 }
